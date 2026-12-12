@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag rilis (contoh: v1.0.0). Kosongkan jika hanya ingin build artifact.'
+        description: 'Tag rilis (contoh: v1.0.0). Kosongkan untuk otomatis.'
         required: false
         default: ''
 
@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  release-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -38,56 +38,69 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare signing keystore
-        id: signing
+      - name: Prepare Release Keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-            echo "build_type=release" >> "$GITHUB_OUTPUT"
+          KEYSTORE_FILE="${{ runner.temp }}/my-upload-key.jks"
+          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$SECRET_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            STORE_PASS="$SECRET_STORE_PASSWORD"
+            KEY_PASS="$SECRET_KEY_PASSWORD"
           else
-            if [ -f "debug.keystore.base64" ]; then
-              base64 --decode debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-            echo "build_type=debug" >> "$GITHUB_OUTPUT"
+            STORE_PASS="$(openssl rand -hex 16)"
+            KEY_PASS="$STORE_PASS"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=MeshForge 3D,OU=Studio,O=MeshForge,L=Jakarta,C=ID"
           fi
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
 
-      - name: Build APK
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build Signed Release APK
         run: |
           chmod +x gradlew
-          if [ "${{ steps.signing.outputs.build_type }}" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon
-            cp app/build/outputs/apk/release/app-release.apk MeshForge-3D.apk
-          else
-            ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk MeshForge-3D.apk
-          fi
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk MeshForge-3D-release.apk
 
-      - name: Upload APK artifact
+      - name: Resolve Release Tag
+        id: release_meta
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MeshForge-3D-APK
-          path: MeshForge-3D.apk
+          name: MeshForge-3D-release-APK
+          path: MeshForge-3D-release.apk
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
-          name: MeshForge 3D ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: MeshForge 3D ${{ steps.release_meta.outputs.tag }}
+          make_latest: true
           body: |
-            Rilis APK **MeshForge 3D** (Viewer & Studio 3D `.glb`, `.gltf`, `.obj`, `.stl`, `.ply`).
-            Unduh file `MeshForge-3D.apk` di bawah ini lalu pasang langsung di HP Android kamu.
-          files: MeshForge-3D.apk
+            Rilis **Release APK** untuk **MeshForge 3D** (Viewer & Studio 3D `.glb`, `.gltf`, `.obj`, `.stl`, `.ply`).
+
+            Unduh **`MeshForge-3D-release.apk`** di bagian Assets di bawah lalu pasang langsung di HP Android kamu.
+          files: MeshForge-3D-release.apk
