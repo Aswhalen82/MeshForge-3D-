@@ -1,0 +1,6 @@
+{
+  "name": "MeshForge 3D",
+  "description": "Viewer & studio 3D bergaya Blender untuk membuka file .glb, .gltf, .obj, .stl, dan .ply dengan viewport OpenGL ES real-time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
