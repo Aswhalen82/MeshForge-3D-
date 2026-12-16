@@ -13,6 +13,7 @@ import kotlin.math.hypot
  * - 1 finger drag: Orbit turntable (or Pan when panMode = true)
  * - 2 finger pinch: Zoom
  * - 2 finger drag: Pan
+ * - Single tap: 3D raycast to pick/select part directly in the viewport
  * - Double tap: Smoothly frame / reset camera
  */
 @SuppressLint("ViewConstructor")
@@ -20,6 +21,7 @@ class ViewportSurfaceView(
     context: Context,
     val camera: OrbitCamera,
     onCameraOrientationChanged: (yawDeg: Float, pitchDeg: Float) -> Unit,
+    private val onObjectTapped: (String?) -> Unit,
     private val onDoubleTapReset: () -> Unit
 ) : GLSurfaceView(context) {
 
@@ -48,6 +50,14 @@ class ViewportSurfaceView(
     private val gestureDetector = GestureDetector(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                val hitId = viewportRenderer.pickObjectAt(e.x, e.y)
+                if (hitId != null) {
+                    onObjectTapped(hitId)
+                }
+                return true
+            }
+
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 onDoubleTapReset()
                 return true

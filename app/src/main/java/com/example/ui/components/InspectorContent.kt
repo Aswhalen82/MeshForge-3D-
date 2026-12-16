@@ -54,12 +54,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model3d.ExplodeMode
 import com.example.model3d.MatCapPreset
 import com.example.model3d.MeshMaterial
 import com.example.model3d.MeshTransform
 import com.example.model3d.PrimitiveType
 import com.example.model3d.SceneObject
 import com.example.model3d.ShowcasePreset
+import com.example.model3d.SliceAxis
 import com.example.model3d.ViewportTheme
 import com.example.ui.theme.AxisXColor
 import com.example.ui.theme.AxisYColor
@@ -84,6 +86,16 @@ private val MaterialSwatches = listOf(
 fun InspectorTabContent(
     tab: InspectorTab,
     state: StudioUiState,
+    onExplodeAmountChange: (Float) -> Unit,
+    onExplodeModeSelected: (ExplodeMode) -> Unit,
+    onSliceAxisSelected: (SliceAxis) -> Unit,
+    onSliceNormalizedChange: (Float) -> Unit,
+    onToggleSliceFlip: () -> Unit,
+    onIsolateSelected: () -> Unit,
+    onToggleGhostOthers: () -> Unit,
+    onPeelSelected: () -> Unit,
+    onSplitSelectedMesh: () -> Unit,
+    onReassembleAll: () -> Unit,
     onSelectObject: (String) -> Unit,
     onToggleVisibility: (String) -> Unit,
     onDuplicateSelected: () -> Unit,
@@ -106,6 +118,21 @@ fun InspectorTabContent(
     modifier: Modifier = Modifier
 ) {
     when (tab) {
+        InspectorTab.DISASSEMBLE -> DisassemblePanel(
+            state = state,
+            onExplodeAmountChange = onExplodeAmountChange,
+            onExplodeModeSelected = onExplodeModeSelected,
+            onSliceAxisSelected = onSliceAxisSelected,
+            onSliceNormalizedChange = onSliceNormalizedChange,
+            onToggleSliceFlip = onToggleSliceFlip,
+            onIsolateSelected = onIsolateSelected,
+            onToggleGhostOthers = onToggleGhostOthers,
+            onPeelSelected = onPeelSelected,
+            onSplitSelectedMesh = onSplitSelectedMesh,
+            onReassembleAll = onReassembleAll,
+            modifier = modifier
+        )
+
         InspectorTab.OUTLINER -> OutlinerPanel(
             objects = state.objects,
             selectedId = state.selectedObject?.id,
@@ -125,16 +152,10 @@ fun InspectorTabContent(
             modifier = modifier
         )
 
-        InspectorTab.MATERIAL -> MaterialPanel(
-            selected = state.selectedObject,
-            activeMatCap = state.matCapPreset,
+        InspectorTab.APPEARANCE -> AppearancePanel(
+            state = state,
             onUpdateMaterial = onUpdateMaterial,
             onSelectMatCap = onSelectMatCap,
-            modifier = modifier
-        )
-
-        InspectorTab.VIEWPORT -> ViewportSettingsPanel(
-            state = state,
             onLightAzimuthChange = onLightAzimuthChange,
             onLightElevationChange = onLightElevationChange,
             onToggleGrid = onToggleGrid,
@@ -169,8 +190,9 @@ private fun OutlinerPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
                 onClick = onDuplicateSelected,
@@ -232,7 +254,7 @@ private fun OutlinerPanel(
                 items(objects, key = { it.id }) { obj ->
                     val isSelected = obj.id == selectedId
                     val rowBg = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainer
                     }
@@ -268,7 +290,7 @@ private fun OutlinerPanel(
                             Text(
                                 text = obj.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (obj.visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -331,7 +353,7 @@ private fun TransformPanel(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -355,108 +377,36 @@ private fun TransformPanel(
             }
         }
 
-        SectionHeader(stringResource(R.string.label_location))
-        AxisSlider("X", AxisXColor, t.posX, -4f..4f, "m") { onUpdateTransform(t.copy(posX = it)) }
-        AxisSlider("Y", AxisYColor, t.posY, -4f..4f, "m") { onUpdateTransform(t.copy(posY = it)) }
-        AxisSlider("Z", AxisZColor, t.posZ, -4f..4f, "m") { onUpdateTransform(t.copy(posZ = it)) }
+        StudioGroupCard {
+            SectionHeader(stringResource(R.string.label_location))
+            AxisSlider("X", AxisXColor, t.posX, -4f..4f, "m") { onUpdateTransform(t.copy(posX = it)) }
+            AxisSlider("Y", AxisYColor, t.posY, -4f..4f, "m") { onUpdateTransform(t.copy(posY = it)) }
+            AxisSlider("Z", AxisZColor, t.posZ, -4f..4f, "m") { onUpdateTransform(t.copy(posZ = it)) }
+        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        SectionHeader(stringResource(R.string.label_rotation))
-        AxisSlider("X", AxisXColor, t.rotX, -180f..180f, "°") { onUpdateTransform(t.copy(rotX = it)) }
-        AxisSlider("Y", AxisYColor, t.rotY, -180f..180f, "°") { onUpdateTransform(t.copy(rotY = it)) }
-        AxisSlider("Z", AxisZColor, t.rotZ, -180f..180f, "°") { onUpdateTransform(t.copy(rotZ = it)) }
+        StudioGroupCard {
+            SectionHeader(stringResource(R.string.label_rotation))
+            AxisSlider("X", AxisXColor, t.rotX, -180f..180f, "°") { onUpdateTransform(t.copy(rotX = it)) }
+            AxisSlider("Y", AxisYColor, t.rotY, -180f..180f, "°") { onUpdateTransform(t.copy(rotY = it)) }
+            AxisSlider("Z", AxisZColor, t.rotZ, -180f..180f, "°") { onUpdateTransform(t.copy(rotZ = it)) }
+        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        SectionHeader(stringResource(R.string.label_scale))
-        val uniformScale = ((t.scaleX + t.scaleY + t.scaleZ) / 3f).coerceIn(0.2f, 3f)
-        AxisSlider("S", MaterialTheme.colorScheme.primary, uniformScale, 0.2f..3f, "x") { s ->
-            onUpdateTransform(t.copy(scaleX = s, scaleY = s, scaleZ = s))
+        StudioGroupCard {
+            SectionHeader(stringResource(R.string.label_scale))
+            val uniformScale = ((t.scaleX + t.scaleY + t.scaleZ) / 3f).coerceIn(0.2f, 3f)
+            AxisSlider("S", MaterialTheme.colorScheme.primary, uniformScale, 0.2f..3f, "x") { s ->
+                onUpdateTransform(t.copy(scaleX = s, scaleY = s, scaleZ = s))
+            }
         }
         Spacer(Modifier.height(6.dp))
     }
 }
 
 @Composable
-private fun MaterialPanel(
-    selected: SceneObject?,
-    activeMatCap: MatCapPreset,
+private fun AppearancePanel(
+    state: StudioUiState,
     onUpdateMaterial: ((MeshMaterial) -> MeshMaterial) -> Unit,
     onSelectMatCap: (MatCapPreset) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SectionHeader(stringResource(R.string.label_matcap_preset))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            MatCapPreset.entries.forEach { preset ->
-                FilterChip(
-                    selected = activeMatCap == preset,
-                    onClick = { onSelectMatCap(preset) },
-                    label = { Text(preset.label, style = MaterialTheme.typography.bodySmall) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                )
-            }
-        }
-
-        if (selected != null) {
-            val mat = selected.material
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SectionHeader("${stringResource(R.string.label_base_color)} • ${selected.name}")
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MaterialSwatches.forEach { swatch ->
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(swatch)
-                            .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable {
-                                onUpdateMaterial {
-                                    it.copy(
-                                        baseColorR = swatch.red,
-                                        baseColorG = swatch.green,
-                                        baseColorB = swatch.blue
-                                    )
-                                }
-                            }
-                    )
-                }
-            }
-
-            StudioSliderRow(
-                label = stringResource(R.string.label_metallic),
-                value = mat.metallic,
-                range = 0f..1f,
-                valueLabel = "${(mat.metallic * 100).toInt()}%"
-            ) { v -> onUpdateMaterial { it.copy(metallic = v) } }
-
-            StudioSliderRow(
-                label = stringResource(R.string.label_roughness),
-                value = mat.roughness,
-                range = 0.08f..1f,
-                valueLabel = "${(mat.roughness * 100).toInt()}%"
-            ) { v -> onUpdateMaterial { it.copy(roughness = v) } }
-        }
-        Spacer(Modifier.height(6.dp))
-    }
-}
-
-@Composable
-private fun ViewportSettingsPanel(
-    state: StudioUiState,
     onLightAzimuthChange: (Float) -> Unit,
     onLightElevationChange: (Float) -> Unit,
     onToggleGrid: () -> Unit,
@@ -465,51 +415,124 @@ private fun ViewportSettingsPanel(
     onSelectViewportTheme: (ViewportTheme) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selected = state.selectedObject
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        SectionHeader(stringResource(R.string.label_background))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ViewportTheme.entries.forEach { theme ->
-                FilterChip(
-                    selected = state.viewportTheme == theme,
-                    onClick = { onSelectViewportTheme(theme) },
-                    label = { Text(theme.label, style = MaterialTheme.typography.bodySmall) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                )
+        if (selected != null) {
+            val mat = selected.material
+            StudioGroupCard {
+                SectionHeader("${stringResource(R.string.label_base_color)} • ${selected.name}")
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MaterialSwatches.forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable {
+                                    onUpdateMaterial {
+                                        it.copy(
+                                            baseColorR = swatch.red,
+                                            baseColorG = swatch.green,
+                                            baseColorB = swatch.blue
+                                        )
+                                    }
+                                }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                StudioSliderRow(
+                    label = stringResource(R.string.label_metallic),
+                    value = mat.metallic,
+                    range = 0f..1f,
+                    valueLabel = "${(mat.metallic * 100).toInt()}%"
+                ) { v -> onUpdateMaterial { it.copy(metallic = v) } }
+                StudioSliderRow(
+                    label = stringResource(R.string.label_roughness),
+                    value = mat.roughness,
+                    range = 0.08f..1f,
+                    valueLabel = "${(mat.roughness * 100).toInt()}%"
+                ) { v -> onUpdateMaterial { it.copy(roughness = v) } }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        SectionHeader(stringResource(R.string.label_lighting))
-        StudioSliderRow(
-            label = stringResource(R.string.label_light_angle),
-            value = state.lightAzimuthDeg,
-            range = -180f..180f,
-            valueLabel = "${state.lightAzimuthDeg.toInt()}°",
-            onValueChange = onLightAzimuthChange
-        )
-        StudioSliderRow(
-            label = stringResource(R.string.label_light_height),
-            value = state.lightElevationDeg,
-            range = 5f..88f,
-            valueLabel = "${state.lightElevationDeg.toInt()}°",
-            onValueChange = onLightElevationChange
-        )
+        StudioGroupCard {
+            SectionHeader(stringResource(R.string.label_matcap_preset))
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MatCapPreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = state.matCapPreset == preset,
+                        onClick = { onSelectMatCap(preset) },
+                        label = { Text(preset.label, style = MaterialTheme.typography.bodySmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            SectionHeader(stringResource(R.string.label_background))
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ViewportTheme.entries.forEach { theme ->
+                    FilterChip(
+                        selected = state.viewportTheme == theme,
+                        onClick = { onSelectViewportTheme(theme) },
+                        label = { Text(theme.label, style = MaterialTheme.typography.bodySmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+            }
+        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ToggleRow(stringResource(R.string.action_toggle_grid), state.showGrid, onToggleGrid)
-        ToggleRow(stringResource(R.string.action_toggle_wireframe_overlay), state.showWireframeOverlay, onToggleWireframeOverlay)
-        ToggleRow(stringResource(R.string.action_smooth_shading), state.smoothShading, onToggleSmoothShading)
+        StudioGroupCard {
+            SectionHeader(stringResource(R.string.label_lighting))
+            StudioSliderRow(
+                label = stringResource(R.string.label_light_angle),
+                value = state.lightAzimuthDeg,
+                range = -180f..180f,
+                valueLabel = "${state.lightAzimuthDeg.toInt()}°",
+                onValueChange = onLightAzimuthChange
+            )
+            StudioSliderRow(
+                label = stringResource(R.string.label_light_height),
+                value = state.lightElevationDeg,
+                range = 5f..88f,
+                valueLabel = "${state.lightElevationDeg.toInt()}°",
+                onValueChange = onLightElevationChange
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            ToggleRow(stringResource(R.string.action_toggle_grid), state.showGrid, onToggleGrid)
+            ToggleRow(stringResource(R.string.action_toggle_wireframe_overlay), state.showWireframeOverlay, onToggleWireframeOverlay)
+            ToggleRow(stringResource(R.string.action_smooth_shading), state.smoothShading, onToggleSmoothShading)
+        }
         Spacer(Modifier.height(6.dp))
     }
 }
@@ -543,26 +566,34 @@ private fun ModelsGalleryPanel(
             Text("Buka File .GLB / .glTF / .OBJ / .STL / .PLY", style = MaterialTheme.typography.labelLarge)
         }
 
-        SectionHeader("Scene Studio Siap Pakai")
+        SectionHeader("Model Studio Siap Bongkar")
         ShowcasePreset.entries.forEach { preset ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .testTag("preset_${preset.name.lowercase()}")
                     .clickable { onLoadShowcase(preset) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.ViewInAr,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ViewInAr,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(preset.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(preset.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -660,7 +691,7 @@ private fun StudioSliderRow(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(92.dp)
+            modifier = Modifier.width(90.dp)
         )
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),

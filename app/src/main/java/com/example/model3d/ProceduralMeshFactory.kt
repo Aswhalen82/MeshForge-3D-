@@ -18,11 +18,12 @@ enum class PrimitiveType(val label: String) {
 }
 
 enum class ShowcasePreset(val title: String, val subtitle: String) {
-    DEFAULT_CUBE("Default Cube", "Kubus studio ikonik Blender"),
-    TORUS_KNOT("Torus Knot", "Kurva simpul (3,2) matematis"),
-    LOW_POLY_ROCKET("Studio Rocket", "Roket multi-objek 6 bagian"),
+    TURBO_ENGINE("Turbo Engine", "Mesin turbin 8 bagian siap bongkar"),
+    LOW_POLY_ROCKET("Studio Rocket", "Roket multi-objek 7 bagian"),
+    CRYSTAL_CLUSTER("Crystal Cluster", "Gugus kristal kuarsa berwarna"),
     MECHANICAL_GEAR("Precision Gear", "Roda gigi 12-gigi mekanis"),
-    CRYSTAL_CLUSTER("Crystal Cluster", "Gugus kristal kuarsa berwarna")
+    TORUS_KNOT("Torus Knot", "Kurva simpul (3,2) matematis"),
+    DEFAULT_CUBE("Default Cube", "Kubus studio ikonik Blender")
 }
 
 /**
@@ -130,6 +131,7 @@ object ProceduralMeshFactory {
                 )
             )
             ShowcasePreset.CRYSTAL_CLUSTER -> buildCrystalCluster()
+            ShowcasePreset.TURBO_ENGINE -> buildTurboEngineScene()
         }
         return LoadedScene(
             title = preset.title,
@@ -218,6 +220,76 @@ object ProceduralMeshFactory {
             transform = MeshTransform(posX = 0.44f, posY = 0.12f, posZ = -0.22f, rotZ = -22f, rotX = -14f)
         )
         return listOf(base, mainCrystal, leftCrystal, rightCrystal)
+    }
+
+    private fun buildTurboEngineScene(): List<SceneObject> {
+        // 8-part layered turbine engine crafted for exploded disassembly & cutaway inspection
+        val coreShaft = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Poros_Inti",
+            geometry = buildCylinder(radius = 0.20f, height = 2.05f, segments = 24),
+            material = MeshMaterial("Titanium_Shaft", 0.90f, 0.56f, 0.24f, metallic = 0.80f, roughness = 0.22f),
+            transform = MeshTransform(posY = 1.05f, posZ = -1.02f, rotX = 90f)
+        )
+        val frontSpinner = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Kerucut_Rotor",
+            geometry = buildCone(radius = 0.34f, height = 0.58f, segments = 24),
+            material = MeshMaterial("Spinner_Orange", 0.96f, 0.48f, 0.17f, metallic = 0.45f, roughness = 0.26f),
+            transform = MeshTransform(posY = 1.05f, posZ = 0.85f, rotX = 90f)
+        )
+        val fanGear = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Bilah_Turbin",
+            geometry = buildGear(teeth = 12, innerR = 0.24f, rootR = 0.58f, tipR = 0.82f, thickness = 0.22f),
+            material = MeshMaterial("Alloy_Blades", 0.76f, 0.83f, 0.92f, metallic = 0.82f, roughness = 0.22f),
+            transform = MeshTransform(posY = -0.12f, posZ = 0.58f)
+        )
+        val intakeRing = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Cincin_Intake",
+            geometry = buildTorus(majorR = 0.84f, minorR = 0.14f, majorSeg = 36, minorSeg = 18),
+            material = MeshMaterial("Intake_Steel", 0.86f, 0.88f, 0.92f, metallic = 0.65f, roughness = 0.26f),
+            transform = MeshTransform(posY = 1.05f, posZ = 0.88f, rotX = 90f)
+        )
+        val midCasingTop = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Casing_Atas",
+            geometry = buildCube(1.25f),
+            material = MeshMaterial("Shell_Dark", 0.26f, 0.30f, 0.36f, metallic = 0.55f, roughness = 0.36f),
+            transform = MeshTransform(posY = 1.48f, posZ = 0.0f, scaleX = 1.25f, scaleY = 0.34f, scaleZ = 1.15f)
+        )
+        val midCasingBottom = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Casing_Bawah",
+            geometry = buildCube(1.25f),
+            material = MeshMaterial("Shell_Dark", 0.26f, 0.30f, 0.36f, metallic = 0.55f, roughness = 0.36f),
+            transform = MeshTransform(posY = 0.20f, posZ = 0.0f, scaleX = 1.25f, scaleY = 0.34f, scaleZ = 1.15f)
+        )
+        val coolingRing = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Cincin_Pendingin",
+            geometry = buildTorus(majorR = 0.78f, minorR = 0.11f, majorSeg = 32, minorSeg = 16),
+            material = MeshMaterial("Cyan_Coil", 0.26f, 0.76f, 0.96f, metallic = 0.55f, roughness = 0.20f, emissiveB = 0.14f),
+            transform = MeshTransform(posY = 1.05f, posZ = -0.18f, rotX = 90f)
+        )
+        val exhaustNozzle = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "Nozel_Buang",
+            geometry = buildCone(radius = 0.64f, height = 0.72f, segments = 28),
+            material = MeshMaterial("Exhaust_Carbon", 0.34f, 0.38f, 0.44f, metallic = 0.78f, roughness = 0.32f),
+            transform = MeshTransform(posY = 1.05f, posZ = -0.62f, rotX = -90f)
+        )
+        return listOf(
+            coreShaft,
+            frontSpinner,
+            fanGear,
+            intakeRing,
+            midCasingTop,
+            midCasingBottom,
+            coolingRing,
+            exhaustNozzle
+        )
     }
 
     fun buildCube(size: Float): MeshGeometry {

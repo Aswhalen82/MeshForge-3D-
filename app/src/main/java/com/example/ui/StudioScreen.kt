@@ -53,13 +53,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.renderer.ViewportSurfaceView
 import com.example.ui.components.AddMeshBottomSheet
-import com.example.ui.components.AxisGizmoWidget
 import com.example.ui.components.InspectorHeaderRow
 import com.example.ui.components.InspectorTabContent
 import com.example.ui.components.LeftToolRail
+import com.example.ui.components.QuickExplodeFloatingBar
 import com.example.ui.components.StudioBottomDockBar
 import com.example.ui.components.StudioStatsStrip
 import com.example.ui.components.ViewportTopBar
+import com.example.viewmodel.InspectorTab
 import com.example.viewmodel.StudioViewModel
 
 @Composable
@@ -72,7 +73,6 @@ fun StudioScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Zero-permission Android SAF Document Picker supporting .glb, .gltf, .obj, .stl, .ply
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -98,12 +98,11 @@ fun StudioScreen(
         exportObjLauncher.launch("${safeTitle.ifBlank { "meshforge_scene" }}.obj")
     }
 
-    // Back gesture dismisses open inspector or Add Mesh sheet before exiting app
-    BackHandler(enabled = state.activeInspectorTab != null || state.showAddMeshSheet) {
-        if (state.showAddMeshSheet) {
-            viewModel.setAddMeshSheetVisible(false)
-        } else {
-            viewModel.closeInspector()
+    BackHandler(enabled = state.activeInspectorTab != null || state.showAddMeshSheet || state.hudMinimal) {
+        when {
+            state.showAddMeshSheet -> viewModel.setAddMeshSheetVisible(false)
+            state.hudMinimal -> viewModel.toggleHudMinimal()
+            else -> viewModel.closeInspector()
         }
     }
 
@@ -121,6 +120,9 @@ fun StudioScreen(
             camera = viewModel.camera,
             onCameraOrientationChanged = { yaw, pitch ->
                 viewModel.onCameraOrientationChanged(yaw, pitch)
+            },
+            onObjectTapped = { hitId ->
+                viewModel.onViewportObjectTapped(hitId)
             },
             onDoubleTapReset = { viewModel.focusSelectedOrScene() }
         )
@@ -140,7 +142,6 @@ fun StudioScreen(
         }
     }
 
-    // Push latest render snapshot into OpenGL renderer whenever UI state updates
     val renderSnapshot = state.toRenderState()
     LaunchedEffect(renderSnapshot, state.panToolActive) {
         surfaceViewRef.viewportRenderer.renderState = renderSnapshot
@@ -155,96 +156,117 @@ fun StudioScreen(
         val isWideLayout = maxWidth >= 720.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Main 3D Viewport Area
+            // Full-bleed 3D Viewport + Clean Non-Overlapping HUD Stack
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                // Full-bleed OpenGL ES 3D Viewport
+                // Real-time OpenGL ES 3D Canvas
                 AndroidView(
                     factory = { surfaceViewRef },
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top Studio Header + Shading Mode Switcher
-                ViewportTopBar(
-                    sceneTitle = state.sceneTitle,
-                    formatBadge = state.formatBadge,
-                    shadingMode = state.shadingMode,
-                    onShadingModeSelected = viewModel::setShadingMode,
-                    onImportClick = launchFileImport,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                )
-
-                // Left Floating Blender-Style Tool Rail
-                LeftToolRail(
-                    panToolActive = state.panToolActive,
-                    showWireframeOverlay = state.showWireframeOverlay,
-                    smoothShading = state.smoothShading,
-                    autoRotate = state.autoRotate,
-                    onTogglePanTool = viewModel::togglePanTool,
-                    onAddMeshClick = { viewModel.setAddMeshSheetVisible(true) },
-                    onToggleWireframeOverlay = viewModel::toggleWireframeOverlay,
-                    onToggleSmoothShading = viewModel::toggleSmoothShading,
-                    onToggleAutoRotate = viewModel::toggleAutoRotate,
-                    onFocusCamera = viewModel::focusSelectedOrScene,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 10.dp)
-                )
-
-                // Top-Right Interactive 3D XYZ Axis Gizmo
-                AxisGizmoWidget(
-                    yawDeg = state.cameraYawDeg,
-                    pitchDeg = state.cameraPitchDeg,
-                    onSelectPreset = viewModel::applyCameraPreset,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 122.dp, end = 12.dp)
-                )
-
-                // Bottom HUD Stack (Stats + Expandable Panel on Compact Screens + Dock)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                ) {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
+                // Structured HUD Overlay Column: upper space dynamically adapts above the bottom sheet (ZERO overlap!)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Upper Unobstructed Viewport HUD Zone
+                    Box(
                         modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                    ) { data ->
-                        Snackbar(
-                            snackbarData = data,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    }
-
-                    // Compact Geometry Stats Strip + Gesture Tip
-                    Row(
-                        modifier = Modifier
+                            .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StudioStatsStrip(
-                            objectCount = state.objects.size,
-                            vertexCount = state.totalVertices,
-                            triangleCount = state.totalTriangles,
-                            selectedName = state.selectedObject?.name
+                        // Top Bar + Compact Shading Switcher + Live 3D Axis Gizmo
+                        ViewportTopBar(
+                            sceneTitle = state.sceneTitle,
+                            formatBadge = state.formatBadge,
+                            shadingMode = state.shadingMode,
+                            hudMinimal = state.hudMinimal,
+                            cameraYawDeg = state.cameraYawDeg,
+                            cameraPitchDeg = state.cameraPitchDeg,
+                            onShadingModeSelected = viewModel::setShadingMode,
+                            onSelectCameraPreset = viewModel::applyCameraPreset,
+                            onImportClick = launchFileImport,
+                            onToggleHudMinimal = viewModel::toggleHudMinimal,
+                            modifier = Modifier.align(Alignment.TopCenter)
                         )
+
+                        // Left Floating Studio Rail (auto-hides in minimal mode, never collides with bottom sheet)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !state.hudMinimal,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 10.dp, top = 44.dp)
+                        ) {
+                            LeftToolRail(
+                                isExplodeActive = state.showQuickExplodeBar || state.explodeAmount > 0.01f,
+                                panToolActive = state.panToolActive,
+                                autoRotate = state.autoRotate,
+                                onToggleQuickExplode = viewModel::toggleQuickExplodeBar,
+                                onAddMeshClick = { viewModel.setAddMeshSheetVisible(true) },
+                                onTogglePanTool = viewModel::togglePanTool,
+                                onToggleAutoRotate = viewModel::toggleAutoRotate,
+                                onFocusCamera = viewModel::focusSelectedOrScene
+                            )
+                        }
+
+                        // Lower Floating Stack inside Viewport Zone: Snackbar + Quick Explode Bar + Stats Strip
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SnackbarHost(hostState = snackbarHostState) { data ->
+                                Snackbar(
+                                    snackbarData = data,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = !state.hudMinimal &&
+                                    state.showQuickExplodeBar &&
+                                    state.activeInspectorTab != InspectorTab.DISASSEMBLE,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                QuickExplodeFloatingBar(
+                                    explodeAmount = state.explodeAmount,
+                                    canExplode = state.objects.size > 1,
+                                    onExplodeAmountChange = viewModel::setExplodeAmount,
+                                    onSplitClick = viewModel::splitSelectedMesh,
+                                    onResetClick = { viewModel.setExplodeAmount(0f) },
+                                    onCloseClick = viewModel::toggleQuickExplodeBar
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = !state.hudMinimal,
+                                enter = fadeIn(),
+                                exit = fadeOut()
+                            ) {
+                                StudioStatsStrip(
+                                    objectCount = state.objects.size,
+                                    vertexCount = state.totalVertices,
+                                    triangleCount = state.totalTriangles,
+                                    selectedName = state.selectedObject?.name,
+                                    explodePercent = (state.explodeAmount * 100).toInt()
+                                )
+                            }
+                        }
                     }
 
-                    // Compact/Phone expandable inspector panel above the bottom dock
+                    // Bottom Sheet Inspector (Compact/Phone Screens)
                     if (!isWideLayout) {
                         val activeTab = state.activeInspectorTab
                         AnimatedVisibility(
-                            visible = activeTab != null,
+                            visible = !state.hudMinimal && activeTab != null,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
@@ -252,20 +274,30 @@ fun StudioScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 190.dp, max = 290.dp)
-                                        .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                                        .heightIn(min = 210.dp, max = 310.dp)
+                                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
                                         .border(
-                                            width = 1.dp,
+                                            width = 0.75.dp,
                                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                                            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
                                         )
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     InspectorHeaderRow(tab = activeTab, onClose = viewModel::closeInspector)
                                     InspectorTabContent(
                                         tab = activeTab,
                                         state = state,
+                                        onExplodeAmountChange = viewModel::setExplodeAmount,
+                                        onExplodeModeSelected = viewModel::setExplodeMode,
+                                        onSliceAxisSelected = viewModel::setSliceAxis,
+                                        onSliceNormalizedChange = viewModel::setSliceNormalized,
+                                        onToggleSliceFlip = viewModel::toggleSliceFlip,
+                                        onIsolateSelected = viewModel::isolateSelected,
+                                        onToggleGhostOthers = viewModel::toggleGhostOthers,
+                                        onPeelSelected = viewModel::peelSelectedPart,
+                                        onSplitSelectedMesh = viewModel::splitSelectedMesh,
+                                        onReassembleAll = viewModel::reassembleAll,
                                         onSelectObject = viewModel::selectObject,
                                         onToggleVisibility = viewModel::toggleObjectVisibility,
                                         onDuplicateSelected = viewModel::duplicateSelected,
@@ -291,13 +323,21 @@ fun StudioScreen(
                         }
                     }
 
-                    StudioBottomDockBar(
-                        activeTab = state.activeInspectorTab,
-                        onSelectTab = viewModel::selectInspectorTab
-                    )
+                    // Bottom Dock Bar (smoothly hides in fullscreen HUD focus mode)
+                    AnimatedVisibility(
+                        visible = !state.hudMinimal,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        StudioBottomDockBar(
+                            activeTab = state.activeInspectorTab,
+                            isDisassemblyActive = state.isDisassemblyActive,
+                            onSelectTab = viewModel::selectInspectorTab
+                        )
+                    }
                 }
 
-                // Loading Overlay while parsing large .GLB / .OBJ / .STL files
+                // Loading Overlay while parsing large .GLB / splitting dense meshes
                 if (state.isLoading) {
                     Box(
                         modifier = Modifier
@@ -328,12 +368,12 @@ fun StudioScreen(
                 }
             }
 
-            // Adaptive Tablet / Wide-Screen Docked Right N-Panel (like Blender Properties Editor!)
-            if (isWideLayout && state.activeInspectorTab != null) {
+            // Adaptive Tablet / Landscape Docked Right N-Panel
+            if (isWideLayout && !state.hudMinimal && state.activeInspectorTab != null) {
                 val activeTab = state.activeInspectorTab!!
                 Column(
                     modifier = Modifier
-                        .width(330.dp)
+                        .width(340.dp)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.surface)
                         .border(0.5.dp, MaterialTheme.colorScheme.outline)
@@ -345,6 +385,16 @@ fun StudioScreen(
                     InspectorTabContent(
                         tab = activeTab,
                         state = state,
+                        onExplodeAmountChange = viewModel::setExplodeAmount,
+                        onExplodeModeSelected = viewModel::setExplodeMode,
+                        onSliceAxisSelected = viewModel::setSliceAxis,
+                        onSliceNormalizedChange = viewModel::setSliceNormalized,
+                        onToggleSliceFlip = viewModel::toggleSliceFlip,
+                        onIsolateSelected = viewModel::isolateSelected,
+                        onToggleGhostOthers = viewModel::toggleGhostOthers,
+                        onPeelSelected = viewModel::peelSelectedPart,
+                        onSplitSelectedMesh = viewModel::splitSelectedMesh,
+                        onReassembleAll = viewModel::reassembleAll,
                         onSelectObject = viewModel::selectObject,
                         onToggleVisibility = viewModel::toggleObjectVisibility,
                         onDuplicateSelected = viewModel::duplicateSelected,

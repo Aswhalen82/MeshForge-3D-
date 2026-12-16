@@ -4,7 +4,8 @@ import android.opengl.GLES20
 
 /**
  * OpenGL ES 2.0 GLSL shaders for MeshForge 3D Studio:
- * - Multi-mode Mesh Shader (Solid Clay, 5x MatCap, PBR-inspired Material + Texture, X-Ray, Selection Rim)
+ * - Multi-mode Mesh Shader (Solid Clay, 5x MatCap, PBR-inspired Material + Texture, X-Ray, Ghost Others)
+ * - Real-time Cross-Section Cutaway Plane (X / Y / Z) with glowing orange cut-edge highlight
  * - Distance-faded Blender Floor Grid & Crisp Wireframe Line Shader
  */
 object StudioShaders {
@@ -54,6 +55,10 @@ object StudioShaders {
         uniform sampler2D uTexture;
         uniform float uUseVertexColor;
         uniform float uIsSelected;
+        uniform float uForceGhost;
+        uniform int uSliceAxis;        // 0=Off, 1=X, 2=Y, 3=Z
+        uniform float uSliceValue;
+        uniform float uSliceFlip;
 
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
@@ -73,34 +78,38 @@ object StudioShaders {
             float spec = pow(max(dot(n, h), 0.0), 36.0);
 
             if (preset == 0) {
-                // Studio Clay (Blender default matcap vibe)
                 vec3 base = vec3(0.58, 0.62, 0.68);
                 return base * (0.28 + 0.68 * key + 0.22 * fill) + vec3(0.24, 0.27, 0.32) * spec + vec3(0.18, 0.22, 0.28) * rim;
             } else if (preset == 1) {
-                // Sculpting Terracotta Red Clay
                 vec3 base = vec3(0.76, 0.34, 0.24);
                 return base * (0.26 + 0.72 * key + 0.20 * fill) + vec3(0.98, 0.72, 0.58) * spec * 0.55 + vec3(0.32, 0.14, 0.10) * rim;
             } else if (preset == 2) {
-                // Brushed Studio Chrome
                 float horizon = smoothstep(-0.18, 0.25, n.y);
                 vec3 env = mix(vec3(0.12, 0.14, 0.19), vec3(0.84, 0.90, 0.98), horizon);
                 float band = exp(-pow((n.y - 0.12) * 5.2, 2.0));
                 float sharpSpec = pow(max(dot(n, h), 0.0), 84.0);
                 return env * (0.55 + 0.45 * key) + vec3(0.95, 0.68, 0.45) * band * 0.32 + vec3(1.0) * sharpSpec * 0.9;
             } else if (preset == 3) {
-                // Jade Pearl Subsurface
                 vec3 core = vec3(0.14, 0.54, 0.46);
                 vec3 glow = vec3(0.45, 0.95, 0.78);
                 return core * (0.30 + 0.65 * key) + glow * (rim * 0.58 + fill * 0.25) + vec3(0.85, 1.0, 0.95) * spec * 0.65;
             } else {
-                // Normal Map Debug View
                 return n * 0.5 + 0.5;
             }
         }
 
         void main() {
+            float cutEdgeGlow = 0.0;
+            if (uSliceAxis > 0) {
+                float coord = (uSliceAxis == 1) ? vWorldPos.x : ((uSliceAxis == 2) ? vWorldPos.y : vWorldPos.z);
+                float signedDist = (coord - uSliceValue) * uSliceFlip;
+                if (signedDist > 0.0) discard;
+                cutEdgeGlow = 1.0 - smoothstep(0.0, 0.036, -signedDist);
+            }
+
             vec3 N = normalize(vWorldNormal);
-            if (!gl_FrontFacing) {
+            bool backFace = !gl_FrontFacing;
+            if (backFace) {
                 N = -N;
             }
             vec3 V = normalize(uCameraPos - vWorldPos);
@@ -130,8 +139,12 @@ object StudioShaders {
 
             vec3 finalColor;
 
-            if (uShadingMode == 1) {
-                // SOLID (Blender Studio Workbench Shading)
+            if (uForceGhost > 0.5) {
+                // Translucent ghost shell for non-selected parts during Bongkar inspection
+                vec3 ghostTint = vec3(0.46, 0.62, 0.78);
+                finalColor = ghostTint * (0.28 + 0.42 * diff1) + vec3(0.55, 0.78, 0.96) * fresnel * 0.55;
+                alpha = clamp(0.11 + fresnel * 0.28, 0.10, 0.42);
+            } else if (uShadingMode == 1) {
                 vec3 clay = mix(vec3(0.76, 0.78, 0.82), albedo, 0.28);
                 vec3 ambient = mix(vec3(0.18, 0.20, 0.25), vec3(0.34, 0.37, 0.42), hemi);
                 vec3 H = normalize(L1 + V);
@@ -139,18 +152,15 @@ object StudioShaders {
                 finalColor = clay * (ambient + diff1 * 0.72 + diff2 * 0.24 + bounce * 0.10) + vec3(spec) + vec3(0.10, 0.12, 0.16) * fresnel;
                 alpha = 1.0;
             } else if (uShadingMode == 2) {
-                // MATCAP
                 vec3 vn = normalize(vViewNormal);
-                if (!gl_FrontFacing) vn = -vn;
+                if (backFace) vn = -vn;
                 finalColor = computeMatCap(vn, uMatCapPreset);
                 alpha = 1.0;
             } else if (uShadingMode == 4) {
-                // X-RAY
                 vec3 tint = mix(vec3(0.45, 0.74, 0.96), albedo, 0.35);
                 finalColor = tint * (0.35 + 0.55 * diff1) + vec3(0.95, 0.62, 0.30) * fresnel * 0.65;
                 alpha = clamp(0.24 + fresnel * 0.42, 0.20, 0.78);
             } else {
-                // MATERIAL (PBR-inspired Shaded + Textured)
                 float rough = clamp(uRoughness, 0.08, 1.0);
                 float metal = clamp(uMetallic, 0.0, 1.0);
                 float shininess = mix(96.0, 6.0, rough);
@@ -170,10 +180,19 @@ object StudioShaders {
                     + uEmissive;
             }
 
-            if (uIsSelected > 0.5) {
-                // Subtle Blender Orange selection rim highlight
+            // Darker interior tint on exposed cutaway backfaces so hollow interiors read clearly
+            if (backFace && uSliceAxis > 0 && uForceGhost < 0.5) {
+                finalColor *= 0.62;
+            }
+
+            if (uIsSelected > 0.5 && uForceGhost < 0.5) {
                 vec3 selOrange = vec3(0.96, 0.48, 0.17);
-                finalColor = mix(finalColor, selOrange, fresnel * 0.42);
+                finalColor = mix(finalColor, selOrange, fresnel * 0.48);
+            }
+
+            if (cutEdgeGlow > 0.01) {
+                finalColor = mix(finalColor, vec3(0.98, 0.52, 0.18), cutEdgeGlow * 0.90);
+                alpha = max(alpha, 0.94);
             }
 
             gl_FragColor = vec4(finalColor, alpha);
@@ -200,10 +219,17 @@ object StudioShaders {
         uniform vec4 uOverrideColor;
         uniform float uUseOverrideColor;
         uniform float uFadeRadius;
+        uniform int uSliceAxis;
+        uniform float uSliceValue;
+        uniform float uSliceFlip;
         varying vec4 vColor;
         varying vec3 vWorldPos;
 
         void main() {
+            if (uSliceAxis > 0 && uFadeRadius < 0.5) {
+                float coord = (uSliceAxis == 1) ? vWorldPos.x : ((uSliceAxis == 2) ? vWorldPos.y : vWorldPos.z);
+                if ((coord - uSliceValue) * uSliceFlip > 0.0) discard;
+            }
             vec4 col = mix(vColor, uOverrideColor, uUseOverrideColor);
             if (uFadeRadius > 0.5) {
                 float dist = length(vWorldPos.xz);

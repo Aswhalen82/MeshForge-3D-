@@ -1,9 +1,14 @@
 package com.example
 
+import com.example.model3d.ExplodeCalculator
+import com.example.model3d.ExplodeMode
+import com.example.model3d.GeometryBuilder
+import com.example.model3d.MeshSplitter
 import com.example.model3d.ModelLoader
 import com.example.model3d.ObjExporter
 import com.example.model3d.PrimitiveType
 import com.example.model3d.ProceduralMeshFactory
+import com.example.model3d.SceneObject
 import com.example.model3d.ShowcasePreset
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -168,5 +173,37 @@ class ModelParsersUnitTest {
             val obj = ProceduralMeshFactory.createPrimitive(prim)
             assertTrue("Primitive ${prim.name} should have triangles", obj.geometry.triangleCount > 0)
         }
+    }
+
+    @Test
+    fun explodeCalculator_computesDistinctOffsetsForMultiPartEngine() {
+        val engine = ProceduralMeshFactory.createShowcase(ShowcasePreset.TURBO_ENGINE)
+        assertEquals(8, engine.objects.size)
+        for (mode in ExplodeMode.entries) {
+            val offsets = ExplodeCalculator.computeOffsets(engine.objects, explodeAmount = 0.75f, mode = mode)
+            assertEquals(8, offsets.size)
+            assertTrue(offsets.values.any { v -> kotlin.math.abs(v[0]) + kotlin.math.abs(v[1]) + kotlin.math.abs(v[2]) > 0.2f })
+        }
+    }
+
+    @Test
+    fun meshSplitter_separatesLoosePartsAndSpatialChunks() {
+        // Two disconnected triangles merged into a single SceneObject
+        val twoIslands = floatArrayOf(
+            0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f,
+            5f, 0f, 0f, 6f, 0f, 0f, 5f, 1f, 0f
+        )
+        val merged = SceneObject(
+            id = "merged",
+            name = "MergedMesh",
+            geometry = GeometryBuilder.buildFromTriangleSoup(twoIslands)
+        )
+        val loose = MeshSplitter.splitLooseParts(merged)
+        assertEquals(2, loose.size)
+
+        // Single watertight cube -> spatial split produces multiple parts
+        val cube = ProceduralMeshFactory.createPrimitive(PrimitiveType.CUBE)
+        val chunks = MeshSplitter.splitSpatialChunks(cube)
+        assertTrue("Watertight cube should split into multiple chunks", chunks.size >= 2)
     }
 }

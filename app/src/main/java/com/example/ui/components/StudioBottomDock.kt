@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -20,9 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Transform
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,16 +55,17 @@ fun StudioStatsStrip(
     vertexCount: Int,
     triangleCount: Int,
     selectedName: String?,
+    explodePercent: Int,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
-            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.80f))
+            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = "OBJ $objectCount",
@@ -68,16 +73,29 @@ fun StudioStatsStrip(
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "VERTS ${StudioViewModel.formatCompactCount(vertexCount)}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
             text = "TRIS ${StudioViewModel.formatCompactCount(triangleCount)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
-        if (!selectedName.isNullOrBlank()) {
+        Text(
+            text = "V ${StudioViewModel.formatCompactCount(vertexCount)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (explodePercent > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "BONGKAR $explodePercent%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else if (!selectedName.isNullOrBlank()) {
             Text(
                 text = "• $selectedName",
                 style = MaterialTheme.typography.labelSmall,
@@ -89,22 +107,123 @@ fun StudioStatsStrip(
     }
 }
 
+/**
+ * Compact floating one-thumb Explode bar right above the stats strip for quick full-screen disassembly.
+ */
+@Composable
+fun QuickExplodeFloatingBar(
+    explodeAmount: Float,
+    canExplode: Boolean,
+    onExplodeAmountChange: (Float) -> Unit,
+    onSplitClick: () -> Unit,
+    onResetClick: () -> Unit,
+    onCloseClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f))
+            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.OpenInFull,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        if (!canExplode) {
+            Text(
+                text = "Model 1 bagian — pisah dulu:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag("quick_bar_split_button")
+                    .clickable(onClick = onSplitClick)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.action_split_mesh),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        } else {
+            Text(
+                text = "${(explodeAmount * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(34.dp)
+            )
+            Slider(
+                value = explodeAmount,
+                onValueChange = onExplodeAmountChange,
+                valueRange = 0f..1f,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_explode_slider"),
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary
+                )
+            )
+            if (explodeAmount > 0.01f) {
+                IconButton(onClick = onResetClick, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = stringResource(R.string.action_reassemble_all),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        IconButton(onClick = onCloseClick, modifier = Modifier.size(36.dp)) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.action_close_panel),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
 @Composable
 fun StudioBottomDockBar(
     activeTab: InspectorTab?,
+    isDisassemblyActive: Boolean,
     onSelectTab: (InspectorTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
             .navigationBarsPadding()
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        DockTabItem(
+            label = stringResource(R.string.tab_disassemble),
+            icon = Icons.Filled.OpenInFull,
+            selected = activeTab == InspectorTab.DISASSEMBLE,
+            hasBadge = isDisassemblyActive,
+            tag = "dock_tab_disassemble",
+            onClick = { onSelectTab(InspectorTab.DISASSEMBLE) },
+            modifier = Modifier.weight(1f)
+        )
         DockTabItem(
             label = stringResource(R.string.tab_outliner),
             icon = Icons.Filled.AccountTree,
@@ -122,19 +241,11 @@ fun StudioBottomDockBar(
             modifier = Modifier.weight(1f)
         )
         DockTabItem(
-            label = stringResource(R.string.tab_material),
+            label = "Tampilan",
             icon = Icons.Filled.Palette,
-            selected = activeTab == InspectorTab.MATERIAL,
-            tag = "dock_tab_material",
-            onClick = { onSelectTab(InspectorTab.MATERIAL) },
-            modifier = Modifier.weight(1f)
-        )
-        DockTabItem(
-            label = stringResource(R.string.tab_viewport),
-            icon = Icons.Filled.Tune,
-            selected = activeTab == InspectorTab.VIEWPORT,
-            tag = "dock_tab_viewport",
-            onClick = { onSelectTab(InspectorTab.VIEWPORT) },
+            selected = activeTab == InspectorTab.APPEARANCE,
+            tag = "dock_tab_appearance",
+            onClick = { onSelectTab(InspectorTab.APPEARANCE) },
             modifier = Modifier.weight(1f)
         )
         DockTabItem(
@@ -153,12 +264,17 @@ private fun DockTabItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    hasBadge: Boolean = false,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = when {
+        selected -> MaterialTheme.colorScheme.primary
+        hasBadge -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Column(
         modifier = modifier
@@ -194,34 +310,48 @@ fun InspectorHeaderRow(
     onClose: () -> Unit
 ) {
     val title = when (tab) {
+        InspectorTab.DISASSEMBLE -> "Bongkar & Inspeksi 3D"
         InspectorTab.OUTLINER -> stringResource(R.string.tab_outliner)
         InspectorTab.TRANSFORM -> stringResource(R.string.tab_transform)
-        InspectorTab.MATERIAL -> stringResource(R.string.tab_material)
-        InspectorTab.VIEWPORT -> stringResource(R.string.tab_viewport)
+        InspectorTab.APPEARANCE -> "Material & Tampilan"
         InspectorTab.MODELS -> stringResource(R.string.tab_presets)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Subtle drag handle pill for crisp sheet visual hierarchy
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 6.dp)
+                .width(34.dp)
+                .height(3.5.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
         )
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier.testTag("close_inspector_button")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = stringResource(R.string.action_close_panel),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag("close_inspector_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.action_close_panel),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }
@@ -268,7 +398,7 @@ fun AddMeshBottomSheet(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
                             .testTag("add_mesh_${prim.name.lowercase()}")
                             .clickable { onAddPrimitive(prim) }
                             .padding(vertical = 14.dp, horizontal = 6.dp),

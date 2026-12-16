@@ -46,4 +46,18 @@
     <string name="loading_model">Memuat model 3D…</string>
     <string name="cd_app_logo">Logo MeshForge 3D</string>
     <string name="cd_axis_gizmo">Gizmo orientasi sumbu 3D</string>
+    <string name="tab_disassemble">Bongkar</string>
+    <string name="label_explode_view">Bongkar Bagian (Explode)</string>
+    <string name="label_explode_mode">Pola Bongkar</string>
+    <string name="label_cutaway_slice">Potong Penampang (Cutaway)</string>
+    <string name="label_slice_position">Posisi Potong</string>
+    <string name="label_slice_flip">Balik Sisi Potong</string>
+    <string name="label_inspect_part">Inspeksi Bagian</string>
+    <string name="action_isolate_part">Isolasi</string>
+    <string name="action_ghost_others">Mode Ghost</string>
+    <string name="action_peel_part">Kupas Bagian</string>
+    <string name="action_reassemble_all">Pasang Kembali</string>
+    <string name="action_split_mesh">Pisah Mesh</string>
+    <string name="action_toggle_hud">Sembunyikan atau tampilkan HUD</string>
+    <string name="action_quick_explode">Bongkar Cepat</string>
 </resources>
