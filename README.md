@@ -98,17 +98,11 @@ app/src/main/java/com/example/
 
 ---
 
-## Rilis APK Otomatis (GitHub Actions)
+## Unduh & Instal APK
 
-Repositori ini dilengkapi workflow CI/CD di [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) yang secara otomatis:
-1. Menyiapkan JDK 21 & Android SDK.
-2. Membangun **Signed Release APK** (`MeshForge-3D-release.apk`).
-3. Menerbitkan APK ke halaman **GitHub Releases** setiap kali ada *push* ke branch `main`/`master` atau tag `v*`.
-
-> **Signing Release Konsisten (Opsional):** Agar pembaruan APK dapat menimpa versi sebelumnya tanpa *uninstall*, simpan *keystore* tetap Anda di **Settings → Secrets and variables → Actions**:
-> - `KEYSTORE_BASE64` — file `.jks` (alias `upload`) dalam format Base64
-> - `STORE_PASSWORD` — kata sandi *keystore*
-> - `KEY_PASSWORD` — kata sandi *key* alias `upload`
+1. Buka tab **[Releases](../../releases)** di repositori ini.
+2. Unduh file **`MeshForge-3D-release.apk`** dari rilis terbaru.
+3. Buka file APK di perangkat Android dan izinkan instalasi dari sumber aplikasi tersebut.
 
 ---
 
@@ -118,14 +112,8 @@ Repositori ini dilengkapi workflow CI/CD di [`.github/workflows/release-apk.yml`
 # Jalankan unit test parser 3D & utilitas bongkar mesh
 ./gradlew :app:testDebugUnitTest --tests "com.example.ModelParsersUnitTest"
 
-# Build Debug APK
+# Build APK lokal
 ./gradlew :app:assembleDebug
-
-# Build Signed Release APK
-KEYSTORE_PATH=/path/to/upload.jks \
-STORE_PASSWORD=your_store_password \
-KEY_PASSWORD=your_key_password \
-./gradlew :app:assembleRelease
 ```
 
 ---
